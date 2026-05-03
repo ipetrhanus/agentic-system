@@ -1,0 +1,18 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+.DS_Store
+.claude/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Lokální runy (pro testování proti vlastnímu repu) — `.agentic/` patří do
+# **target** repa, ne do tohoto repozitáře toolu. Pokud někdo omylem pustí
+# `agentic --repo .` proti tomuto repu, ať to alespoň necommituje.
+.agentic/
