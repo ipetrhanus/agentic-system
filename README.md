@@ -36,7 +36,7 @@ uživatel rozhoduje, jestli pokračovat dál nebo nechat autora opravit.
         ↓ 03_design.md         ↓ 04_design_critique.md   │
                                                          ▼
    ┌─────────────────┐    ┌─────────────────┐    ┌──────────────────┐
-   │ Implementer     │───▶│ Code Reviewer   │───▶│ Checkpoint       │  ← TODO
+   │ Implementer     │───▶│ Code Reviewer   │───▶│ Checkpoint       │
    │ C# / React      │    │                 │    │                  │
    └─────────────────┘    └─────────────────┘    └──────────────────┘
 ```

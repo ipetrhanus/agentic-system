@@ -68,11 +68,10 @@ my-app/                                     # target repo
             ├── 02_requirements_critique.md # výstup Requirements Critic
             ├── 03_design.md                # výstup Architect
             ├── 04_design_critique.md       # výstup Architecture Critic
-            ├── 05_implementation/          # (TODO fáze 3) výstupy Implementerů
-            │   ├── backend/                # C# kód
-            │   └── frontend/               # React kód
-            ├── 06_code_review.md           # (TODO) výstup Code Reviewer
-            ├── proposed_changes/           # (alternativní layout pro Implementer)
+            ├── proposed_changes/           # výstupy Implementerů (fáze 3)
+            │   ├── backend/                # C# kód + IMPLEMENTATION_NOTES.md
+            │   └── frontend/               # React kód + IMPLEMENTATION_NOTES.md
+            ├── 06_code_review.md           # výstup Code Reviewer
             ├── .repo_scout.log             # raw SDK zprávy (debug)
             ├── .analyst.log
             └── .critic.log
@@ -115,8 +114,8 @@ vždy lineárně po user-approve.
 4. approve → return True; reject → return False; iterate → goto 1
 
 Konkrétní fáze do něj jen propíchnou dvojici callablů. Fáze 1 i 2 ho
-používají, fáze 3 (Implementer) bude potřebovat **jiný runner** kvůli
-paralelnímu spouštění C# a React implementeru.
+používají; fáze 3 (Implementer) má vlastní runner (`parallel_phase.py`)
+kvůli paralelnímu spouštění C# a React implementeru.
 
 ### Checkpoints (`orchestrator/checkpoints.py`)
 
@@ -166,8 +165,8 @@ Klíčové vlastnosti:
 - **Specifické allowed_tools per role**:
   - Repo Scout: `Read`, `Grep`, `Glob`, `Write` (jen vlastní výstup), cwd = target_repo.
   - Analyst / Architect / Critic: `Read`, `Write`, `Edit`, cwd = workspace.root.
-  - Implementer (TODO): `Read`, `Write`, `Edit`, `Bash` (dotnet/npm), cwd = subdir runu.
-  - Code Reviewer (TODO): `Read`, `Grep` (bez Write na zdrojový kód).
+  - Implementer: `Read`, `Write`, `Edit`, `Bash` (dotnet/npm), cwd = `proposed_changes/<sub>/`.
+  - Code Reviewer: `Read`, `Grep`, `Glob`, `Write` (Write jen pro vlastní výstup `06_code_review.md`, ne na zdrojový kód), cwd = `proposed_changes/`.
 - **Brownfield handoff** — pokud existuje `00_repo_context.md`, autor i kritik
   dostanou v user message hint, aby ho přečetli.
 - **Log raw SDK zpráv** — pro debug.
@@ -261,7 +260,7 @@ agentic --repo /path/to/my-app run [task]
         │  approve
         ▼
 ┌───────────────────────────────────────────────────────────────┐
-│ Fáze 3 (TODO): Implementer C# + Implementer React (paralelně) │
+│ Fáze 3: Implementer C# + Implementer React (paralelně)        │
 │     → proposed_changes/{backend,frontend}/                    │
 │ Code Reviewer → 06_code_review.md                             │
 │ ask_user                                                      │
@@ -273,32 +272,31 @@ agentic --repo /path/to/my-app run [task]
 
 ## Roadmap
 
-### Fáze 3: Implementer (C#) + Implementer (React) + Code Reviewer
+### Hotovo — Fáze 3: Implementer (C#) + Implementer (React) + Code Reviewer
 
-Plán:
+Implementováno (viz `agents/implementer_csharp.py`, `agents/implementer_react.py`,
+`agents/code_reviewer.py`, `orchestrator/parallel_phase.py`):
 
 - **Implementer C#**: cwd = `<run>/proposed_changes/backend/`, allowed tools
-  `Read`, `Write`, `Edit`, `Bash` (whitelisted: `dotnet build`, `dotnet test`,
-  `dotnet ef migrations add`). Čte `03_design.md` (a v brownfield i
-  `00_repo_context.md`), generuje solution + projekty + EF Core entity +
-  controllery + xUnit testy. Validuje výstup `dotnet build`.
+  `Read`, `Write`, `Edit`, `Bash` (dotnet). Čte `03_design.md` (a v brownfield i
+  `00_repo_context.md`), generuje backend kód + `IMPLEMENTATION_NOTES.md`.
 - **Implementer React**: cwd = `<run>/proposed_changes/frontend/`, allowed
-  tools `Read`, `Write`, `Edit`, `Bash` (whitelisted: `pnpm`/`npm install`,
-  `npm run build`, `npm test`). Generuje TS komponenty, API client (z API
-  kontraktu v designu), Vitest testy.
+  tools `Read`, `Write`, `Edit`, `Bash` (npm/pnpm). Generuje TS komponenty +
+  `IMPLEMENTATION_NOTES.md`.
 - **Paralelní spuštění** přes `asyncio.gather` — implementeři běží zároveň
   v různých podsložkách workspace.
 - **Code Reviewer**: cwd = `<run>/proposed_changes/`, allowed tools `Read`,
-  `Grep`, `Glob` (read-only). Prochází oba balíčky se zaměřením na
-  konvence, bezpečnost, testovací pokrytí.
+  `Grep`, `Glob`, `Write` (Write jen pro vlastní výstup). Prochází oba balíčky
+  se zaměřením na konvence, bezpečnost a testovací pokrytí.
+- **Iterativní re-run**: při `NEEDS_REVISION` se implementeři pustí znovu
+  s Code Review jako revision_context.
 
-### Quality of life
+### Zbývá
 
-- `agentic resume <id>` — pokračování pozastaveného runu po Ctrl-C.
-- `agentic clean [--keep N]` — mazání starých runů.
-- `agentic promote <id>` — kopie schválených ADRs do `<target>/docs/adr/`.
-- `agentic --live` flag pro streamování mezi-zpráv SDK během běhu agenta.
+- HITL checkpointy ve web UI (zatím jen v CLI; web jede s `--auto-approve`).
 - Sledování nákladů (in/out tokeny per agent).
+- `agentic --live` flag pro streamování mezi-zpráv SDK během běhu agenta.
+- Generalizace orchestrace (deklarativní pipeline `Phase` enum → autor + kritik).
 
 ### Generalizace orchestrace
 
@@ -322,7 +320,7 @@ omezilo na jedno místo.
 - **Stack autodetekce nečte obsah souborů (kromě package.json kvůli React)**
   — je to **hint**, ne **detail**. Hloubkovou znalost dodá Repo Scout v
   brownfield módu.
-- **Implementer (TODO) bude psát jen do `<run>/proposed_changes/`**, ne
+- **Implementer píše jen do `<run>/proposed_changes/`**, ne
   přímo do `<target>/src/`. To je explicitně zvolené pro bezpečnost —
   uživatel si schválené změny smerguje sám (rozhodnutí 6 v redesign
   diskuzi).
